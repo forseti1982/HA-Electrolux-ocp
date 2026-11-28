@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-
 from pyelectroluxgroup.appliance import Appliance
 
 from .const import DOMAIN, MANUFACTURER
@@ -50,6 +50,28 @@ def get_capabilities(appliance: Appliance) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         pass
     return {}
+
+
+def alert_codes(appliance: Any) -> set[str]:
+    """Aktive Alarm-Codes aus ``reported['alerts']`` robust als Menge lesen.
+
+    Das Feld kann fehlen, ``None`` oder eine Liste aus Strings ODER Objekten
+    (mit ``code``/``alert``/``name``) sein. Im Zweifel: leere Menge.
+    """
+    if appliance is None:
+        return set()
+    raw = get_reported(appliance).get("alerts")
+    if not isinstance(raw, list):
+        return set()
+    codes: set[str] = set()
+    for item in raw:
+        if isinstance(item, str):
+            codes.add(item)
+        elif isinstance(item, dict):
+            code = item.get("code") or item.get("alert") or item.get("name")
+            if isinstance(code, str):
+                codes.add(code)
+    return codes
 
 
 def build_command(key: str, value: Any) -> dict[str, Any]:
@@ -111,8 +133,6 @@ def is_writable(cap: Any) -> bool:
 
 def humanize(key: str) -> str:
     """Wandle einen camelCase/snake_case-Property-Key in einen lesbaren Namen."""
-    import re
-
     spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", key.replace("_", " "))
     return spaced.strip().capitalize()
 
@@ -131,8 +151,6 @@ def slugify_key(key: str) -> str:
         ``userSelections/extraPowerOption`` -> ``user_selections_extra_power_option``
         ``programUID`` -> ``program_u_i_d``
     """
-    import re
-
     spaced = re.sub(r"(?<!^)(?=[A-Z])", "_", key)
     lowered = spaced.lower()
     collapsed = re.sub(r"[^a-z0-9]+", "_", lowered)
@@ -163,8 +181,6 @@ def enum_state(value: Any) -> Any:
         ``NORMAL90`` -> ``normal90``
         ``UNAVAILABLE`` -> ``device_unavailable``
     """
-    import re
-
     if not isinstance(value, str):
         return value
     slug = re.sub(r"[^a-z0-9_-]+", "_", value.strip().lower()).strip("_")
@@ -216,7 +232,6 @@ class ElectroluxEntity(CoordinatorEntity[ElectroluxDataUpdateCoordinator]):
         appliance = self.appliance
         name = self._appliance_id
         model: str | None = None
-        sw: str | None = None
         info: dict[str, Any] = {}
         if appliance is not None:
             name = appliance.initial_data.get("applianceName") or self._appliance_id

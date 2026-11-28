@@ -31,7 +31,6 @@ import time
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
-
 from pyelectroluxgroup.token_manager import TokenManager
 
 from .const import (

@@ -201,6 +201,9 @@
           "rinse": "Rinçage",
           "machine_care": "Entretien machine"
         }
+      },
+      "alert_summary": {
+        "name": "Alertes"
       }
     },
     "binary_sensor": {
@@ -223,10 +226,19 @@
         "name": "Capteur de dureté d'eau"
       },
       "salt_missing": {
-        "name": "Sel manquant"
+        "name": "Sel vide"
       },
       "rinse_aid_low": {
-        "name": "Liquide de rinçage bas"
+        "name": "Liquide de rinçage vide"
+      },
+      "alert_any": {
+        "name": "Alerte active"
+      },
+      "program_running": {
+        "name": "Programme en cours"
+      },
+      "program_paused": {
+        "name": "Programme en pause"
       }
     },
     "select": {

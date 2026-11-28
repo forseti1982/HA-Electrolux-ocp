@@ -188,6 +188,9 @@
       },
       "cpv": {
         "name": "CPV"
+      },
+      "alert_summary": {
+        "name": "Alerts"
       }
     },
     "binary_sensor": {
@@ -210,10 +213,19 @@
         "name": "Water hardness sensor"
       },
       "salt_missing": {
-        "name": "Salt missing"
+        "name": "Salt empty"
       },
       "rinse_aid_low": {
-        "name": "Rinse aid low"
+        "name": "Rinse aid empty"
+      },
+      "alert_any": {
+        "name": "Alert active"
+      },
+      "program_running": {
+        "name": "Program running"
+      },
+      "program_paused": {
+        "name": "Program paused"
       }
     },
     "select": {

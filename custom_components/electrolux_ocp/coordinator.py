@@ -14,7 +14,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-
 from pyelectroluxgroup.api import ElectroluxHubAPI
 from pyelectroluxgroup.appliance import Appliance
 
@@ -25,6 +24,8 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     IDLE_SCAN_INTERVAL,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
 )
 from .token_manager import ConfigEntryTokenManager
 from .util import scrub_secrets
@@ -83,6 +84,19 @@ def _gemeldeter_zustand(appliance: Appliance) -> str:
     except Exception:  # noqa: BLE001
         return ""
 
+def _sicherer_takt(wert: object) -> int:
+    """Zwinge einen gespeicherten Takt in den erlaubten Bereich.
+
+    Ein manipulierter oder alter Eintrag (0, negativ, Text, riesig) darf weder
+    die Electrolux-API fluten noch den Coordinator mit einem Fehler lahmlegen.
+    """
+    try:
+        sekunden = int(wert)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return DEFAULT_SCAN_INTERVAL
+    return max(MIN_SCAN_INTERVAL, min(sekunden, MAX_SCAN_INTERVAL))
+
+
 type ElectroluxConfigEntry = ConfigEntry["ElectroluxDataUpdateCoordinator"]
 
 
@@ -93,9 +107,11 @@ class ElectroluxDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Appliance]
 
     def __init__(self, hass: HomeAssistant, entry: ElectroluxConfigEntry) -> None:
         """Initialisiere den Coordinator."""
-        scan_interval = entry.options.get(
-            CONF_SCAN_INTERVAL,
-            entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        scan_interval = _sicherer_takt(
+            entry.options.get(
+                CONF_SCAN_INTERVAL,
+                entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            )
         )
         super().__init__(
             hass,
@@ -105,6 +121,15 @@ class ElectroluxDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Appliance]
             update_interval=timedelta(seconds=scan_interval),
         )
         self._token_manager = ConfigEntryTokenManager(hass, entry)
+        # Stand der Optionen beim Start. Der Update-Listener lädt nur dann neu,
+        # wenn sich die Optionen ändern, nicht bei jeder Token-Rotation.
+        self.options_snapshot: dict = dict(entry.options)
+        # Serialisiert ALLE API-Zugriffe (Poll + Befehle). Grund: Der Refresh-
+        # Token rotiert bei jeder Erneuerung. Zwei gleichzeitige Aufrufe (Poll
+        # und ein Befehl aus der UI) würden beide mit demselben Refresh-Token
+        # erneuern — der zweite scheitert, zählt als Auth-Fehler und führt
+        # nach wenigen Wiederholungen zur Zwangs-Neuanmeldung.
+        self._api_lock = asyncio.Lock()
         self.api: ElectroluxHubAPI | None = None
         # Gerät-Objekte werden über den Lebenszyklus wiederverwendet, damit
         # Geräte-Info/Capabilities nur einmal (statt bei jedem Poll) geladen
@@ -221,7 +246,7 @@ class ElectroluxDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Appliance]
 
         for appliance in self._appliances.values():
             try:
-                async with asyncio.timeout(API_TIMEOUT):
+                async with self._api_lock, asyncio.timeout(API_TIMEOUT):
                     await appliance.async_update()
             except ClientResponseError as err:
                 self._raise_client_error(err, "Aktualisieren eines Geräts")
@@ -248,6 +273,17 @@ class ElectroluxDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Appliance]
         self._streaks["auth"] = 0
         self._streaks["forbidden"] = 0
         return dict(self._appliances)
+
+    async def async_send_command(
+        self, appliance: Appliance, command: dict
+    ) -> None:
+        """Sende ein Kommando seriell zum Poll und mit Zeitlimit.
+
+        Wirft TimeoutError oder die Fehler der Bibliothek weiter; die Plattformen
+        machen daraus eine nutzerfreundliche Meldung ohne Fremdtext.
+        """
+        async with self._api_lock, asyncio.timeout(API_TIMEOUT):
+            await appliance.send_command(command)
 
     async def async_boost(self) -> None:
         """Nach einem Befehl: schnellen Takt erzwingen und sofort aktualisieren.

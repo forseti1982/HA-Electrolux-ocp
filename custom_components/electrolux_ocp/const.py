@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "electrolux_ocp"
@@ -27,13 +26,14 @@ TOKEN_STORE_KEY: Final = "electrolux_ocp_tokens"
 # (homebridge-electrolux-devices) warnen ausdrücklich vor Poll-Intervallen
 # unter 120 Sekunden. Default daher konservativ, aber vom User anpassbar.
 # 18.08.2026: von 60 auf 120 angehoben. 60 lag unter der eigenen
-# Empfehlung (RECOMMENDED_MIN_SCAN_INTERVAL) und erzeugte doppelt so
+# Empfehlung (120 s) und erzeugte doppelt so
 # viele Aufrufe gegen das dokumentierte Tageskontingent der
 # Electrolux-Entwickler-API. Ein Geschirrspueler laeuft eine Stunde —
 # 120 Sekunden Aufloesung genuegen dafuer vollauf.
 DEFAULT_SCAN_INTERVAL: Final = 120
 MIN_SCAN_INTERVAL: Final = 30
-RECOMMENDED_MIN_SCAN_INTERVAL: Final = 120
+# Obergrenze (eine Stunde): sehr lange Takte würden die Fertig-Meldung verpassen.
+MAX_SCAN_INTERVAL: Final = 3600
 
 # Takt im Leerlauf, also wenn KEIN Geraet ein Programm faehrt (Sekunden).
 # 18.08.2026 eingefuehrt: Ein fester schneller Takt rund um die Uhr ist
@@ -63,7 +63,14 @@ ACTIVE_APPLIANCE_STATES: Final = frozenset({
     "RUNNING", "RUNNINGONDEMAND", "RUNNING_ON_DEMAND",
     "DELAYEDSTART", "DELAYED_START", "PAUSED", "CYCLEACTIVE", "CYCLE_ACTIVE",
 })
-MIN_UPDATE_INTERVAL: Final = timedelta(seconds=MIN_SCAN_INTERVAL)
+# Eindeutige Status-Sensoren (Programm läuft / pausiert). Getrennt von
+# ACTIVE_APPLIANCE_STATES, weil dort bewusst auch Wartezustände "aktiv" zählen
+# (schneller Takt). Hier zählt nur, was WIRKLICH gerade arbeitet bzw. pausiert.
+RUNNING_APPLIANCE_STATES: Final = frozenset({
+    "RUNNING", "RUNNINGONDEMAND", "RUNNING_ON_DEMAND", "CYCLEACTIVE", "CYCLE_ACTIVE",
+})
+PAUSED_APPLIANCE_STATES: Final = frozenset({"PAUSED"})
+
 
 MANUFACTURER: Final = "Electrolux Group"
 
@@ -72,7 +79,7 @@ DASHBOARD_URL: Final = "https://developer.electrolux.one/dashboard"
 
 # Mitgelieferte Lovelace-Karte (wird beim Setup automatisch registriert).
 # CARD_VERSION dient dem Cache-Busting — bei Änderung an der Karte erhöhen.
-CARD_VERSION: Final = "0.2.5"
+CARD_VERSION: Final = "0.2.8"
 CARD_FILENAME: Final = "electrolux-ocp-card.js"
 CARD_URL_PATH: Final = "/electrolux_ocp/electrolux-ocp-card.js"
 
@@ -211,6 +218,10 @@ TRANSLATED_BINARY_KEYS: Final[set[str]] = {
     # Fest angelegte Alarm-Sensoren aus reported['alerts'].
     "salt_missing",
     "rinse_aid_low",
+    # Eindeutige Gesamt-Status.
+    "alert_any",
+    "program_running",
+    "program_paused",
 }
 
 TRANSLATED_SELECT_KEYS: Final[set[str]] = {

@@ -201,6 +201,9 @@
           "rinse": "Risciacquo",
           "machine_care": "Cura macchina"
         }
+      },
+      "alert_summary": {
+        "name": "Avvisi"
       }
     },
     "binary_sensor": {
@@ -223,10 +226,19 @@
         "name": "Sensore durezza acqua"
       },
       "salt_missing": {
-        "name": "Sale mancante"
+        "name": "Sale esaurito"
       },
       "rinse_aid_low": {
-        "name": "Brillantante basso"
+        "name": "Brillantante esaurito"
+      },
+      "alert_any": {
+        "name": "Avviso attivo"
+      },
+      "program_running": {
+        "name": "Programma in corso"
+      },
+      "program_paused": {
+        "name": "Programma in pausa"
       }
     },
     "select": {

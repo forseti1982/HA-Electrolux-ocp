@@ -26,6 +26,7 @@ from .const import (
 from .coordinator import ElectroluxConfigEntry, ElectroluxDataUpdateCoordinator
 from .entity import (
     ElectroluxEntity,
+    alert_codes,
     enum_state,
     get_reported,
     humanize,
@@ -56,7 +57,40 @@ async def async_setup_entry(
                 continue
             entities.append(ElectroluxSensor(coordinator, appliance_id, key))
 
+    for appliance_id in coordinator.data:
+        entities.append(ElectroluxAlertSummarySensor(coordinator, appliance_id))
+
     async_add_entities(entities)
+
+
+class ElectroluxAlertSummarySensor(ElectroluxEntity, SensorEntity):
+    """Anzahl aktiver Geräte-Meldungen (0 = keine Meldung), Codes als Attribut."""
+
+    _attr_translation_key = "alert_summary"
+    _attr_icon = "mdi:alert-circle-outline"
+    _attr_native_unit_of_measurement = "Meldungen"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self, coordinator: ElectroluxDataUpdateCoordinator, appliance_id: str
+    ) -> None:
+        super().__init__(coordinator, appliance_id)
+        self._attr_unique_id = f"{appliance_id}_alert_summary"
+
+    @property
+    def native_value(self) -> int | None:
+        if self.appliance is None:
+            return None
+        return len(alert_codes(self.appliance))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        codes = sorted(alert_codes(self.appliance))
+        return {
+            "codes": codes,
+            # Lesbar: DISH_ALARM_SALT_MISSING -> "Salt missing"
+            "meldungen": [humanize(c.split("ALARM_")[-1].lower()) for c in codes],
+        }
 
 
 class ElectroluxSensor(ElectroluxEntity, SensorEntity):
