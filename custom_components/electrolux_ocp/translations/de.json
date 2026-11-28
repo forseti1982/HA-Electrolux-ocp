@@ -201,6 +201,9 @@
           "rinse": "Abspülen",
           "machine_care": "Maschinenpflege"
         }
+      },
+      "alert_summary": {
+        "name": "Meldungen"
       }
     },
     "binary_sensor": {
@@ -223,10 +226,19 @@
         "name": "Wasserhärte-Sensor"
       },
       "salt_missing": {
-        "name": "Salz fehlt"
+        "name": "Salz leer"
       },
       "rinse_aid_low": {
-        "name": "Klarspüler niedrig"
+        "name": "Klarspüler leer"
+      },
+      "alert_any": {
+        "name": "Meldung aktiv"
+      },
+      "program_running": {
+        "name": "Programm läuft"
+      },
+      "program_paused": {
+        "name": "Programm pausiert"
       }
     },
     "select": {

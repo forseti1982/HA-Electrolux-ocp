@@ -52,6 +52,28 @@ def get_capabilities(appliance: Appliance) -> dict[str, Any]:
     return {}
 
 
+def alert_codes(appliance: Any) -> set[str]:
+    """Aktive Alarm-Codes aus ``reported['alerts']`` robust als Menge lesen.
+
+    Das Feld kann fehlen, ``None`` oder eine Liste aus Strings ODER Objekten
+    (mit ``code``/``alert``/``name``) sein. Im Zweifel: leere Menge.
+    """
+    if appliance is None:
+        return set()
+    raw = get_reported(appliance).get("alerts")
+    if not isinstance(raw, list):
+        return set()
+    codes: set[str] = set()
+    for item in raw:
+        if isinstance(item, str):
+            codes.add(item)
+        elif isinstance(item, dict):
+            code = item.get("code") or item.get("alert") or item.get("name")
+            if isinstance(code, str):
+                codes.add(code)
+    return codes
+
+
 def build_command(key: str, value: Any) -> dict[str, Any]:
     """Baue den OCP-Command-Body aus einem (evtl. slash-verschachtelten) Key.
 
@@ -216,7 +238,6 @@ class ElectroluxEntity(CoordinatorEntity[ElectroluxDataUpdateCoordinator]):
         appliance = self.appliance
         name = self._appliance_id
         model: str | None = None
-        sw: str | None = None
         info: dict[str, Any] = {}
         if appliance is not None:
             name = appliance.initial_data.get("applianceName") or self._appliance_id

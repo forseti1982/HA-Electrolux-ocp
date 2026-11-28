@@ -201,6 +201,9 @@
           "rinse": "Aclarado",
           "machine_care": "Cuidado de la máquina"
         }
+      },
+      "alert_summary": {
+        "name": "Alertas"
       }
     },
     "binary_sensor": {
@@ -223,10 +226,19 @@
         "name": "Sensor de dureza del agua"
       },
       "salt_missing": {
-        "name": "Falta sal"
+        "name": "Sal agotada"
       },
       "rinse_aid_low": {
-        "name": "Abrillantador bajo"
+        "name": "Abrillantador agotado"
+      },
+      "alert_any": {
+        "name": "Alerta activa"
+      },
+      "program_running": {
+        "name": "Programa en curso"
+      },
+      "program_paused": {
+        "name": "Programa en pausa"
       }
     },
     "select": {

@@ -33,6 +33,8 @@ TOKEN_STORE_KEY: Final = "electrolux_ocp_tokens"
 # 120 Sekunden Aufloesung genuegen dafuer vollauf.
 DEFAULT_SCAN_INTERVAL: Final = 120
 MIN_SCAN_INTERVAL: Final = 30
+# Obergrenze (eine Stunde): sehr lange Takte würden die Fertig-Meldung verpassen.
+MAX_SCAN_INTERVAL: Final = 3600
 RECOMMENDED_MIN_SCAN_INTERVAL: Final = 120
 
 # Takt im Leerlauf, also wenn KEIN Geraet ein Programm faehrt (Sekunden).
@@ -63,6 +65,14 @@ ACTIVE_APPLIANCE_STATES: Final = frozenset({
     "RUNNING", "RUNNINGONDEMAND", "RUNNING_ON_DEMAND",
     "DELAYEDSTART", "DELAYED_START", "PAUSED", "CYCLEACTIVE", "CYCLE_ACTIVE",
 })
+# Eindeutige Status-Sensoren (Programm läuft / pausiert). Getrennt von
+# ACTIVE_APPLIANCE_STATES, weil dort bewusst auch Wartezustände "aktiv" zählen
+# (schneller Takt). Hier zählt nur, was WIRKLICH gerade arbeitet bzw. pausiert.
+RUNNING_APPLIANCE_STATES: Final = frozenset({
+    "RUNNING", "RUNNINGONDEMAND", "RUNNING_ON_DEMAND", "CYCLEACTIVE", "CYCLE_ACTIVE",
+})
+PAUSED_APPLIANCE_STATES: Final = frozenset({"PAUSED"})
+
 MIN_UPDATE_INTERVAL: Final = timedelta(seconds=MIN_SCAN_INTERVAL)
 
 MANUFACTURER: Final = "Electrolux Group"
@@ -211,6 +221,10 @@ TRANSLATED_BINARY_KEYS: Final[set[str]] = {
     # Fest angelegte Alarm-Sensoren aus reported['alerts'].
     "salt_missing",
     "rinse_aid_low",
+    # Eindeutige Gesamt-Status.
+    "alert_any",
+    "program_running",
+    "program_paused",
 }
 
 TRANSLATED_SELECT_KEYS: Final[set[str]] = {

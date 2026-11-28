@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Mapping
@@ -30,6 +31,7 @@ from .const import (
     DASHBOARD_URL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 from .util import scrub_secrets
@@ -63,22 +65,34 @@ STEP_USER_SCHEMA = vol.Schema(
 )
 
 
+# Zeitlimit für den Test-Abruf im Config-Flow (Sekunden).
+VALIDATION_TIMEOUT = 30
+
+
 async def _validate_credentials(
     hass: Any, api_key: str, access_token: str, refresh_token: str
-) -> str:
-    """Prüfe die Zugangsdaten per Testabruf. Gibt einen Account-Fingerprint zurück.
+) -> tuple[str, str, str]:
+    """Prüfe die Zugangsdaten per Testabruf.
 
-    Wirft ClientResponseError bei HTTP-Fehlern und ValueError bei Token-Problemen.
+    Gibt ``(fingerprint, access_token, refresh_token)`` zurück. Die Tokens sind
+    die NACH dem Testabruf gültigen: ist der Access-Token abgelaufen, rotiert die
+    OCP-API dabei den Refresh-Token und der eingegebene ist danach verbraucht.
+    Würde man den eingegebenen speichern, schlüge der erste Poll mit 401 fehl.
+
+    Wirft ClientResponseError bei HTTP-Fehlern, ValueError bei Token-Problemen
+    und TimeoutError, wenn die API nicht antwortet.
     """
     session = async_get_clientsession(hass)
     token_manager = _ValidationTokenManager(
         api_key.strip(), access_token.strip(), refresh_token.strip()
     )
     api = ElectroluxHubAPI(session, token_manager)
-    appliances = await api.async_get_appliances()
+    async with asyncio.timeout(VALIDATION_TIMEOUT):
+        appliances = await api.async_get_appliances()
     # Stabiler Fingerprint aus den (sortierten) Appliance-IDs für unique_id.
     ids = sorted(str(a.id) for a in appliances)
-    return "|".join(ids) if ids else "electrolux_ocp_account"
+    fingerprint = "|".join(ids) if ids else "electrolux_ocp_account"
+    return fingerprint, token_manager.access_token, token_manager.refresh_token
 
 
 class ElectroluxOcpConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -86,12 +100,19 @@ class ElectroluxOcpConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    # Tokens, die der Test-Abruf zuletzt geliefert hat (ggf. rotiert).
+    _validated_tokens: tuple[str, str] | None = None
+
     def _entry_data(self, user_input: dict[str, Any]) -> dict[str, Any]:
         """Baue die zu speichernden Entry-Daten inkl. Härtungs-Zeitstempel."""
+        access, refresh = self._validated_tokens or (
+            user_input[CONF_ACCESS_TOKEN].strip(),
+            user_input[CONF_REFRESH_TOKEN].strip(),
+        )
         return {
             CONF_API_KEY: user_input[CONF_API_KEY].strip(),
-            CONF_ACCESS_TOKEN: user_input[CONF_ACCESS_TOKEN].strip(),
-            CONF_REFRESH_TOKEN: user_input[CONF_REFRESH_TOKEN].strip(),
+            CONF_ACCESS_TOKEN: access,
+            CONF_REFRESH_TOKEN: refresh,
             # Frischer Zeitstempel -> gewinnt beim Setup-Abgleich gegen einen
             # alten Sofort-Store (siehe token_manager.async_prime).
             CONF_TOKEN_TS: time.time(),
@@ -101,13 +122,18 @@ class ElectroluxOcpConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any], errors: dict[str, str]
     ) -> str | None:
         """Validiere die 3 Werte; fülle errors und gib den Fingerprint zurück."""
+        self._validated_tokens = None
         try:
-            return await _validate_credentials(
+            fingerprint, access, refresh = await _validate_credentials(
                 self.hass,
                 user_input[CONF_API_KEY],
                 user_input[CONF_ACCESS_TOKEN],
                 user_input[CONF_REFRESH_TOKEN],
             )
+            self._validated_tokens = (access, refresh)
+            return fingerprint
+        except TimeoutError:
+            errors["base"] = "cannot_connect"
         except ClientResponseError as err:
             errors["base"] = "invalid_auth" if err.status in (401, 403) else "cannot_connect"
         except ValueError:
@@ -217,7 +243,10 @@ class ElectroluxOcpOptionsFlow(OptionsFlow):
             {
                 vol.Required(
                     CONF_SCAN_INTERVAL, default=current
-                ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL)),
+                ): vol.All(
+                    vol.Coerce(int),
+                    vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL),
+                ),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

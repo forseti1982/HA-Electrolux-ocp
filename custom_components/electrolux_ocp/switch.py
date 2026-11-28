@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import TRANSLATED_SWITCH_KEYS
 from .coordinator import ElectroluxConfigEntry, ElectroluxDataUpdateCoordinator
+from .util import scrub_secrets
 from .entity import (
     ElectroluxEntity,
     build_command,
@@ -115,7 +116,11 @@ class ElectroluxSwitch(ElectroluxEntity, SwitchEntity):
             # Ein flacher {"userSelections/...": state}-Body wird abgelehnt.
             await appliance.send_command(build_command(self._key, state))
         except Exception as err:  # noqa: BLE001
-            raise HomeAssistantError(f"Kommando fehlgeschlagen: {err}") from err
+            # Kein roher Fremd-Text in die UI (kann Header/Token-Reste enthalten).
+            _LOGGER.debug("Kommando fehlgeschlagen: %s", scrub_secrets(str(err)))
+            raise HomeAssistantError(
+                "Kommando fehlgeschlagen — Details im Debug-Log"
+            ) from err
         # Nachlauf statt einfacher Aktualisierung: erzwingt den schnellen
         # Takt fuer die naechsten Minuten, damit der echte Start nicht
         # in ein Leerlauf-Loch faellt.
