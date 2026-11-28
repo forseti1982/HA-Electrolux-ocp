@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "electrolux_ocp"
@@ -27,7 +26,7 @@ TOKEN_STORE_KEY: Final = "electrolux_ocp_tokens"
 # (homebridge-electrolux-devices) warnen ausdrücklich vor Poll-Intervallen
 # unter 120 Sekunden. Default daher konservativ, aber vom User anpassbar.
 # 18.08.2026: von 60 auf 120 angehoben. 60 lag unter der eigenen
-# Empfehlung (RECOMMENDED_MIN_SCAN_INTERVAL) und erzeugte doppelt so
+# Empfehlung (120 s) und erzeugte doppelt so
 # viele Aufrufe gegen das dokumentierte Tageskontingent der
 # Electrolux-Entwickler-API. Ein Geschirrspueler laeuft eine Stunde —
 # 120 Sekunden Aufloesung genuegen dafuer vollauf.
@@ -35,7 +34,6 @@ DEFAULT_SCAN_INTERVAL: Final = 120
 MIN_SCAN_INTERVAL: Final = 30
 # Obergrenze (eine Stunde): sehr lange Takte würden die Fertig-Meldung verpassen.
 MAX_SCAN_INTERVAL: Final = 3600
-RECOMMENDED_MIN_SCAN_INTERVAL: Final = 120
 
 # Takt im Leerlauf, also wenn KEIN Geraet ein Programm faehrt (Sekunden).
 # 18.08.2026 eingefuehrt: Ein fester schneller Takt rund um die Uhr ist
@@ -73,7 +71,6 @@ RUNNING_APPLIANCE_STATES: Final = frozenset({
 })
 PAUSED_APPLIANCE_STATES: Final = frozenset({"PAUSED"})
 
-MIN_UPDATE_INTERVAL: Final = timedelta(seconds=MIN_SCAN_INTERVAL)
 
 MANUFACTURER: Final = "Electrolux Group"
 

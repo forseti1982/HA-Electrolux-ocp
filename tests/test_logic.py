@@ -183,3 +183,95 @@ def test_validation_times_out(monkeypatch):
     monkeypatch.setattr(config_flow, "VALIDATION_TIMEOUT", 0.05)
     with pytest.raises(TimeoutError):
         asyncio.run(config_flow._validate_credentials(None, "K", "A", "R"))
+
+
+# --- Serielle API-Zugriffe ------------------------------------------------
+def test_send_command_is_serialized_and_times_out():
+    from custom_components.electrolux_ocp import coordinator as co
+
+    coord = object.__new__(co.ElectroluxDataUpdateCoordinator)
+    coord._api_lock = asyncio.Lock()
+    events: list[str] = []
+
+    class Slow:
+        def __init__(self, name):
+            self.name = name
+
+        async def send_command(self, command):
+            events.append(f"start {self.name}")
+            await asyncio.sleep(0.05)
+            events.append(f"end {self.name}")
+
+    async def run():
+        await asyncio.gather(
+            coord.async_send_command(Slow("a"), {}),
+            coord.async_send_command(Slow("b"), {}),
+        )
+
+    asyncio.run(run())
+    # nie verschränkt: erst a komplett, dann b
+    assert events == ["start a", "end a", "start b", "end b"]
+
+
+def test_send_command_timeout(monkeypatch):
+    from custom_components.electrolux_ocp import coordinator as co
+
+    monkeypatch.setattr(co, "API_TIMEOUT", 0.05)
+    coord = object.__new__(co.ElectroluxDataUpdateCoordinator)
+    coord._api_lock = asyncio.Lock()
+
+    class Hang:
+        async def send_command(self, command):
+            await asyncio.sleep(5)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(coord.async_send_command(Hang(), {}))
+
+
+# --- Frontend-Registrierung ------------------------------------------------
+def test_frontend_registers_in_order_and_skips_missing_optional(monkeypatch, tmp_path):
+    from custom_components.electrolux_ocp import frontend
+
+    (tmp_path / "electrolux-ocp-card.js").write_text("//")
+    (tmp_path / "electrolux-ocp-guides.js").write_text("//")  # coffee fehlt
+    monkeypatch.setattr(frontend, "_FRONTEND_DIR", tmp_path)
+
+    registered: list[str] = []
+    js_urls: list[str] = []
+
+    async def reg(configs):
+        registered.extend(c.url_path for c in configs)
+
+    async def exe(fn, *a):
+        return fn(*a)
+
+    hass = SimpleNamespace(
+        data={},
+        http=SimpleNamespace(async_register_static_paths=reg),
+        async_add_executor_job=exe,
+    )
+    import homeassistant.components.frontend as fe
+
+    monkeypatch.setattr(fe, "add_extra_js_url", lambda h, url: js_urls.append(url))
+    asyncio.run(frontend.async_register_card(hass))
+    assert registered == [
+        "/electrolux_ocp/electrolux-ocp-guides.js",
+        "/electrolux_ocp/electrolux-ocp-card.js",
+    ]
+    assert len(js_urls) == 2 and all("?v=" in u for u in js_urls)
+    # zweiter Aufruf: idempotent
+    asyncio.run(frontend.async_register_card(hass))
+    assert len(registered) == 2
+
+
+def test_frontend_without_main_card_registers_nothing(monkeypatch, tmp_path):
+    from custom_components.electrolux_ocp import frontend
+
+    monkeypatch.setattr(frontend, "_FRONTEND_DIR", tmp_path)
+
+    async def exe(fn, *a):
+        return fn(*a)
+
+    hass = SimpleNamespace(data={}, http=None, async_add_executor_job=exe)
+    asyncio.run(frontend.async_register_card(hass))
+    assert hass.data == {}
