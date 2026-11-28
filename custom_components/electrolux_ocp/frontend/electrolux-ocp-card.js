@@ -233,6 +233,7 @@ if (!customElements.get('electrolux-ocp-card')) {
     // Optionaler Niedrig-Warnsensor (binary_sensor). true nur bei 'on'.
     _binOn(key) { const o = this._st(key); return o ? this._bool(o.state) : false; }
     // Grafische Niedrig-Warnung: Warn-Icon + optionaler Wert + Klartext.
+    // ACHTUNG: levelTag wird roh eingesetzt - Aufrufer muessen es mit esc() uebergeben.
     _warnVal(levelTag) {
       return '<span class="warncell"><span class="wi" aria-hidden="true">' + T.warnIcon + '</span>' +
         (levelTag ? '<span class="tag w">' + levelTag + '</span>' : '') +
@@ -463,6 +464,9 @@ if (!customElements.get('electrolux-ocp-card')) {
     _call(id, service, extra) {
       if (!this._hass || !id || String(id).indexOf('.') < 0) return;
       const dom = id.split('.')[0];
+      // Nur Bedien-Domains der Geraete-Entitaeten, nur bereits existierende Entitaeten.
+      if (['button', 'switch', 'select', 'number'].indexOf(dom) < 0) return;
+      if (!this._hass.states || !this._hass.states[id]) return;
       try { this._hass.callService(dom, service, Object.assign({ entity_id: id }, extra || {})); } catch (e) { /* ruhig */ }
     }
     _runAct(k) {
@@ -513,7 +517,7 @@ if (!customElements.get('electrolux-ocp-card')) {
       if (option == null) option = d.prog; // Fallback: rohen OCP-Key senden (Select nimmt den programUID).
       this._call(selId, 'select_option', { option });
       // Option: GENAU EINE einschalten (turn_on = idempotent, kein Toggle-Flackern).
-      if (d.opt) {
+      if (d.opt && /^[A-Za-z_]+$/.test(String(d.opt))) {
         const key = String(d.opt).toLowerCase() + '_option';
         let swId = null;
         if (Array.isArray(this._ent.option_switches)) {

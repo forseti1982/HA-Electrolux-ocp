@@ -275,3 +275,33 @@ def test_frontend_without_main_card_registers_nothing(monkeypatch, tmp_path):
     hass = SimpleNamespace(data={}, http=None, async_add_executor_job=exe)
     asyncio.run(frontend.async_register_card(hass))
     assert hass.data == {}
+
+
+# --- Diagnose schwärzt Secrets ----------------------------------------------
+def test_diagnostics_redacts_secrets_and_ids():
+    from homeassistant.components.diagnostics import async_redact_data
+
+    from custom_components.electrolux_ocp.diagnostics import TO_REDACT
+
+    data = {
+        "entry_data": {"api_key": "K", "access_token": "A", "refresh_token": "R"},
+        "appliances": {"appliance_0": {"info": {
+            "serialNumber": "S1", "applianceName": "Küche", "ssid": "Heimnetz",
+            "model": "GA60GLV"}}},
+    }
+    out = async_redact_data(data, TO_REDACT)
+    flat = str(out)
+    for secret in ("'K'", "'A'", "'R'", "S1", "Küche", "Heimnetz"):
+        assert secret not in flat, secret
+    assert "GA60GLV" in flat  # Modell bleibt für die Fehlersuche
+
+
+# --- Token-Manager ignoriert leere Tokens ---------------------------------------
+def test_token_manager_ignores_empty_tokens():
+    from custom_components.electrolux_ocp.token_manager import ConfigEntryTokenManager
+
+    tm = object.__new__(ConfigEntryTokenManager)
+    tm._api_key, tm._access_token, tm._refresh_token, tm._ts = "K", "A", "R", 1.0
+    tm.update("", "NEU")  # leerer Access-Token -> ignorieren
+    tm.update("NEU", "")  # leerer Refresh-Token -> ignorieren
+    assert (tm._access_token, tm._refresh_token, tm._ts) == ("A", "R", 1.0)

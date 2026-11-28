@@ -45,7 +45,7 @@ function bevLabel(raw) {
   else s = s.replace('consumer_products_coffee_maker_program_', '');
   s = s.trim();
   if (!s) return null;
-  if (BEV[s]) return BEV[s];
+  if (Object.prototype.hasOwnProperty.call(BEV, s)) return BEV[s];
   return s.split(/[_\s]+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || null;
 }
 
@@ -265,6 +265,9 @@ if (!customElements.get('coffee-machine-card')) {
 
     _call(id, service, extra) {
       if (!this._hass || !id || String(id).indexOf('.') < 0) return;
+      // Nur Bedien-Domains der Geraete-Entitaeten, nur bereits existierende Entitaeten.
+      if (['button', 'switch', 'select', 'number'].indexOf(id.split('.')[0]) < 0) return;
+      if (!this._hass.states || !this._hass.states[id]) return;
       try { this._hass.callService(id.split('.')[0], service, Object.assign({ entity_id: id }, extra || {})); } catch (e) { /* ruhig */ }
     }
     _moreInfo(id) {

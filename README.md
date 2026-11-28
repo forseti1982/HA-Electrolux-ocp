@@ -128,6 +128,28 @@ entities:
 > Entity-IDs an die bei dir tatsächlich angelegten Entitäten an. Alle Felder
 > sind optional; nur vorhandene werden angezeigt.
 
+## 🚦 Eindeutige Status (ab 0.2.8)
+
+Jeder wichtige Zustand ist ein eigener Sensor mit klarem **an/aus** — nie "raten":
+
+| Entität | an bedeutet |
+|---|---|
+| `binary_sensor.…_salz_leer` | Salz muss nachgefüllt werden |
+| `binary_sensor.…_klarspueler_leer` | Klarspüler muss nachgefüllt werden |
+| `binary_sensor.…_meldung_aktiv` | irgendeine Geräte-Meldung ist aktiv (auch unbekannte Codes; Attribut `codes`) |
+| `binary_sensor.…_programm_laeuft` | ein Programm arbeitet gerade |
+| `binary_sensor.…_programm_pausiert` | das Programm ist pausiert |
+| `sensor.…_meldungen` | Anzahl aktiver Meldungen (`0` = keine Meldung) |
+
+`unknown` erscheint nur, wenn das Gerät den Wert gar nicht meldet — nicht als Ersatz für "aus".
+
+## 🔒 Sicherheit
+
+- Tokens liegen nur in Deinem Home Assistant (Config-Entry + eine Sofort-Kopie in `.storage`); beim Entfernen der Integration wird die Kopie gelöscht.
+- Keine Secrets in Logs oder Fehlermeldungen; die Diagnose schwärzt Tokens, Seriennummern, Namen und Netzdaten.
+- Poll-Intervall wird auf 30–3600 s begrenzt; Befehle und Abfragen laufen seriell mit Zeitlimit.
+- GitHub-Actions sind auf Commit-SHAs festgelegt.
+
 ## ⚠️ Disclaimer
 
 Inoffizielles Community-Projekt. Steht in **keiner** Verbindung zur Electrolux Group und wird von ihr weder unterstützt noch geprüft. „Electrolux" und „AEG" sind Marken ihrer jeweiligen Eigentümer. Nutzung auf eigene Verantwortung, ohne Gewähr.
