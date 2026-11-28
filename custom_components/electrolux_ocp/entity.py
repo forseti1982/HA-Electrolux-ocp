@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-
 from pyelectroluxgroup.appliance import Appliance
 
 from .const import DOMAIN, MANUFACTURER
@@ -133,8 +133,6 @@ def is_writable(cap: Any) -> bool:
 
 def humanize(key: str) -> str:
     """Wandle einen camelCase/snake_case-Property-Key in einen lesbaren Namen."""
-    import re
-
     spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", key.replace("_", " "))
     return spaced.strip().capitalize()
 
@@ -153,8 +151,6 @@ def slugify_key(key: str) -> str:
         ``userSelections/extraPowerOption`` -> ``user_selections_extra_power_option``
         ``programUID`` -> ``program_u_i_d``
     """
-    import re
-
     spaced = re.sub(r"(?<!^)(?=[A-Z])", "_", key)
     lowered = spaced.lower()
     collapsed = re.sub(r"[^a-z0-9]+", "_", lowered)
@@ -185,8 +181,6 @@ def enum_state(value: Any) -> Any:
         ``NORMAL90`` -> ``normal90``
         ``UNAVAILABLE`` -> ``device_unavailable``
     """
-    import re
-
     if not isinstance(value, str):
         return value
     slug = re.sub(r"[^a-z0-9_-]+", "_", value.strip().lower()).strip("_")

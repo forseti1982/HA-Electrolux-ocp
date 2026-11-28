@@ -18,7 +18,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import TRANSLATED_SWITCH_KEYS
 from .coordinator import ElectroluxConfigEntry, ElectroluxDataUpdateCoordinator
-from .util import scrub_secrets
 from .entity import (
     ElectroluxEntity,
     build_command,
@@ -29,6 +28,7 @@ from .entity import (
     is_writable,
     slugify_key,
 )
+from .util import scrub_secrets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,7 +114,9 @@ class ElectroluxSwitch(ElectroluxEntity, SwitchEntity):
             # OCP erwartet verschachtelte Container: ein Slash-Key MUSS als
             # {"userSelections": {"extraSilentOption": state}} gesendet werden.
             # Ein flacher {"userSelections/...": state}-Body wird abgelehnt.
-            await appliance.send_command(build_command(self._key, state))
+            await self.coordinator.async_send_command(
+                appliance, build_command(self._key, state)
+            )
         except Exception as err:  # noqa: BLE001
             # Kein roher Fremd-Text in die UI (kann Header/Token-Reste enthalten).
             _LOGGER.debug("Kommando fehlgeschlagen: %s", scrub_secrets(str(err)))
