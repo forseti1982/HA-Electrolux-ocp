@@ -25,6 +25,8 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     IDLE_SCAN_INTERVAL,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
 )
 from .token_manager import ConfigEntryTokenManager
 from .util import scrub_secrets
@@ -83,6 +85,19 @@ def _gemeldeter_zustand(appliance: Appliance) -> str:
     except Exception:  # noqa: BLE001
         return ""
 
+def _sicherer_takt(wert: object) -> int:
+    """Zwinge einen gespeicherten Takt in den erlaubten Bereich.
+
+    Ein manipulierter oder alter Eintrag (0, negativ, Text, riesig) darf weder
+    die Electrolux-API fluten noch den Coordinator mit einem Fehler lahmlegen.
+    """
+    try:
+        sekunden = int(wert)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return DEFAULT_SCAN_INTERVAL
+    return max(MIN_SCAN_INTERVAL, min(sekunden, MAX_SCAN_INTERVAL))
+
+
 type ElectroluxConfigEntry = ConfigEntry["ElectroluxDataUpdateCoordinator"]
 
 
@@ -93,9 +108,11 @@ class ElectroluxDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Appliance]
 
     def __init__(self, hass: HomeAssistant, entry: ElectroluxConfigEntry) -> None:
         """Initialisiere den Coordinator."""
-        scan_interval = entry.options.get(
-            CONF_SCAN_INTERVAL,
-            entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        scan_interval = _sicherer_takt(
+            entry.options.get(
+                CONF_SCAN_INTERVAL,
+                entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            )
         )
         super().__init__(
             hass,
@@ -105,6 +122,9 @@ class ElectroluxDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Appliance]
             update_interval=timedelta(seconds=scan_interval),
         )
         self._token_manager = ConfigEntryTokenManager(hass, entry)
+        # Stand der Optionen beim Start. Der Update-Listener lädt nur dann neu,
+        # wenn sich die Optionen ändern, nicht bei jeder Token-Rotation.
+        self.options_snapshot: dict = dict(entry.options)
         self.api: ElectroluxHubAPI | None = None
         # Gerät-Objekte werden über den Lebenszyklus wiederverwendet, damit
         # Geräte-Info/Capabilities nur einmal (statt bei jedem Poll) geladen

@@ -21,11 +21,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import (
     DOOR_OPEN_VALUES,
     KNOWN_BINARY_KEYS,
+    PAUSED_APPLIANCE_STATES,
     PROBLEM_TRUE_VALUES,
+    RUNNING_APPLIANCE_STATES,
     TRANSLATED_BINARY_KEYS,
 )
 from .coordinator import ElectroluxConfigEntry, ElectroluxDataUpdateCoordinator
-from .entity import ElectroluxEntity, get_reported, humanize, slugify_key
+from .entity import ElectroluxEntity, alert_codes, get_reported, humanize, slugify_key
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,28 +39,6 @@ ALERT_SENSORS: tuple[tuple[str, str, str], ...] = (
     ("salt_missing", "alert_salt_missing", "DISH_ALARM_SALT_MISSING"),
     ("rinse_aid_low", "alert_rinse_aid_low", "DISH_ALARM_RINSE_AID_LOW"),
 )
-
-
-def _alert_codes(appliance: Any) -> set[str]:
-    """Aktive Alarm-Codes aus ``reported['alerts']`` robust als Menge lesen.
-
-    Das Feld kann fehlen, ``None`` oder eine Liste aus Strings ODER Objekten
-    (mit ``code``/``alert``/``name``) sein. Im Zweifel: leere Menge.
-    """
-    if appliance is None:
-        return set()
-    raw = get_reported(appliance).get("alerts")
-    if not isinstance(raw, list):
-        return set()
-    codes: set[str] = set()
-    for item in raw:
-        if isinstance(item, str):
-            codes.add(item)
-        elif isinstance(item, dict):
-            code = item.get("code") or item.get("alert") or item.get("name")
-            if isinstance(code, str):
-                codes.add(code)
-    return codes
 
 
 async def async_setup_entry(
@@ -81,6 +61,22 @@ async def async_setup_entry(
                     coordinator, appliance_id, translation_key, uid_suffix, alert_code
                 )
             )
+
+        # Eindeutige Gesamt-Status: IMMER vorhanden, nie "unbekannt" solange das
+        # Gerät erreichbar ist (Automationen und Karte verlassen sich darauf).
+        entities.append(ElectroluxAnyAlertSensor(coordinator, appliance_id))
+        entities.append(
+            ElectroluxStateSensor(
+                coordinator, appliance_id, "program_running",
+                "state_running", RUNNING_APPLIANCE_STATES,
+            )
+        )
+        entities.append(
+            ElectroluxStateSensor(
+                coordinator, appliance_id, "program_paused",
+                "state_paused", PAUSED_APPLIANCE_STATES,
+            )
+        )
 
         reported = get_reported(appliance)
         for key, value in reported.items():
@@ -197,7 +193,64 @@ class ElectroluxAlertSensor(ElectroluxEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self._alert_code in _alert_codes(self.appliance)
+        return self._alert_code in alert_codes(self.appliance)
+
+
+class ElectroluxAnyAlertSensor(ElectroluxEntity, BinarySensorEntity):
+    """Gesamt-Status: on, sobald IRGENDEINE Meldung (alerts) aktiv ist.
+
+    Fängt auch Codes ab, die es noch nicht als eigenen Sensor gibt — so geht
+    eine neue Geräte-Meldung nie unbemerkt durch.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_translation_key = "alert_any"
+
+    def __init__(
+        self, coordinator: ElectroluxDataUpdateCoordinator, appliance_id: str
+    ) -> None:
+        super().__init__(coordinator, appliance_id)
+        self._attr_unique_id = f"{appliance_id}_alert_any"
+
+    @property
+    def is_on(self) -> bool:
+        return bool(alert_codes(self.appliance))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        codes = sorted(alert_codes(self.appliance))
+        return {"codes": codes, "anzahl": len(codes)}
+
+
+class ElectroluxStateSensor(ElectroluxEntity, BinarySensorEntity):
+    """Eindeutiger Betriebs-Status aus applianceState (läuft / pausiert).
+
+    Ist der Zustand unbekannt (Gerät meldet nichts), liefert der Sensor None
+    (-> unknown) statt eines geratenen off.
+    """
+
+    def __init__(
+        self,
+        coordinator: ElectroluxDataUpdateCoordinator,
+        appliance_id: str,
+        translation_key: str,
+        uid_suffix: str,
+        on_states: frozenset[str],
+    ) -> None:
+        super().__init__(coordinator, appliance_id)
+        self._attr_translation_key = translation_key
+        self._attr_unique_id = f"{appliance_id}_{uid_suffix}"
+        self._on_states = on_states
+
+    @property
+    def is_on(self) -> bool | None:
+        appliance = self.appliance
+        if appliance is None:
+            return None
+        value = get_reported(appliance).get("applianceState")
+        if not isinstance(value, str) or not value:
+            return None
+        return value.upper().replace(" ", "") in self._on_states
 
 
 def _match(value: Any, truthy: set[Any]) -> bool:

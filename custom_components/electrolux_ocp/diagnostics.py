@@ -33,6 +33,24 @@ TO_REDACT = {
     "email",
     "userId",
     "unique_id",
+    # Zusätzlich (Härtung): alles, was ein Gerät/Haushalt identifiziert.
+    "applianceName",
+    "deviceName",
+    "name",
+    "nickname",
+    "ssid",
+    "bssid",
+    "ip",
+    "ipAddress",
+    "password",
+    "secret",
+    "token",
+    "authorization",
+    "Authorization",
+    "x-api-key",
+    "location",
+    "latitude",
+    "longitude",
 }
 
 

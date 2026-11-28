@@ -16,11 +16,12 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import TRANSLATED_SELECT_KEYS
 from .coordinator import ElectroluxConfigEntry, ElectroluxDataUpdateCoordinator
+from .util import scrub_secrets
 from .entity import (
     ElectroluxEntity,
     build_command,
@@ -138,15 +139,19 @@ class ElectroluxSelect(ElectroluxEntity, SelectEntity):
         if appliance is None:
             raise HomeAssistantError("Gerät nicht verfügbar")
         # Zurueck auf den rohen Geraete-Key (ready_to_start -> READY_TO_START).
-        # Unbekannte Option: unveraendert senden statt still zu schlucken.
-        raw_option = self._option_map.get(option, option)
+        # Unbekannte Option: ablehnen, nie ungeprueft an das Geraet senden.
+        if option not in self._option_map:
+            raise ServiceValidationError(f"Unbekannte Option: {option}")
+        raw_option = self._option_map[option]
         try:
             # OCP erwartet verschachtelte Container fuer Slash-Keys, z. B.
             # {"userSelections": {"programUID": option}}. Flacher Body -> Ablehnung.
             await appliance.send_command(build_command(self._key, raw_option))
         except Exception as err:  # noqa: BLE001
+            # Kein roher Fremd-Text in die UI (kann Header/Token-Reste enthalten).
+            _LOGGER.debug("Kommando fehlgeschlagen: %s", scrub_secrets(str(err)))
             raise HomeAssistantError(
-                f"Kommando fehlgeschlagen: {err}"
+                "Kommando fehlgeschlagen — Details im Debug-Log"
             ) from err
         # Nachlauf statt einfacher Aktualisierung: erzwingt den schnellen
         # Takt fuer die naechsten Minuten, damit der echte Start nicht
