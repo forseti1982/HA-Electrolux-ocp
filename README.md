@@ -134,12 +134,14 @@ Jeder wichtige Zustand ist ein eigener Sensor mit klarem **an/aus** — nie "rat
 
 | Entität | an bedeutet |
 |---|---|
-| `binary_sensor.…_salz_leer` | Salz muss nachgefüllt werden |
-| `binary_sensor.…_klarspueler_leer` | Klarspüler muss nachgefüllt werden |
+| `binary_sensor.…_salz_leer` (bestehende Installationen: `…_salz_fehlt`) | Salz muss nachgefüllt werden |
+| `binary_sensor.…_klarspueler_leer` (bestehende Installationen: `…_klarspuler_niedrig`) | Klarspüler muss nachgefüllt werden |
 | `binary_sensor.…_meldung_aktiv` | irgendeine Geräte-Meldung ist aktiv (auch unbekannte Codes; Attribut `codes`) |
-| `binary_sensor.…_programm_laeuft` | ein Programm arbeitet gerade |
+| `binary_sensor.…_programm_lauft` | ein Programm arbeitet gerade |
 | `binary_sensor.…_programm_pausiert` | das Programm ist pausiert |
 | `sensor.…_meldungen` | Anzahl aktiver Meldungen (`0` = keine Meldung) |
+
+Die Entity-IDs entstehen beim ersten Anlegen aus dem damaligen Namen und bleiben danach unverändert; nur der Anzeigename folgt der Sprache. Bestehende Installationen behalten ihre alten IDs, damit Automationen weiterlaufen.
 
 `unknown` erscheint nur, wenn das Gerät den Wert gar nicht meldet — nicht als Ersatz für "aus".
 
